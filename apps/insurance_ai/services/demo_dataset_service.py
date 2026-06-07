@@ -12,12 +12,12 @@ from apps.insurance_ai.domain.models import Customer, CustomerFollowup, Customer
 from apps.insurance_ai.domain.services.auth_service import hash_password
 
 
-DEMO_AGENT_PREFIX = "agt_demo_"
-DEMO_CUSTOMER_PREFIX = "cust_demo_"
-DEMO_FOLLOWUP_PREFIX = "follow_demo_"
-DEMO_LOG_PREFIX = "log_demo_"
-DEMO_REVIEW_PREFIX = "review_demo_"
-DEMO_SCORE_PREFIX = "score_demo_"
+DEMO_AGENT_PREFIX = "demo_agent_"
+DEMO_CUSTOMER_PREFIX = "demo_customer_"
+DEMO_FOLLOWUP_PREFIX = "demo_followup_"
+DEMO_LOG_PREFIX = "demo_log_"
+DEMO_REVIEW_PREFIX = "demo_review_"
+DEMO_SCORE_PREFIX = "demo_score_"
 DEMO_AGENT_COUNT = 20
 DEMO_CUSTOMER_COUNT = 200
 DEMO_LOG_DAYS = 25
@@ -36,24 +36,24 @@ def reset_demo_dataset(repo: Any, tenant_id: str) -> None:
     if hasattr(repo, "_connect"):
         with repo._connect() as conn:
             conn.execute(
-                "DELETE FROM closing_scores WHERE tenant_id = ? AND (id LIKE ? OR agent_id LIKE ?)",
-                (tenant_id, f"{DEMO_SCORE_PREFIX}%", f"{DEMO_AGENT_PREFIX}%"),
+                "DELETE FROM closing_scores WHERE tenant_id = ? AND id LIKE ?",
+                (tenant_id, f"{DEMO_SCORE_PREFIX}%"),
             )
             conn.execute(
-                "DELETE FROM ai_training_reviews WHERE tenant_id = ? AND (id LIKE ? OR agent_id LIKE ?)",
-                (tenant_id, f"{DEMO_REVIEW_PREFIX}%", f"{DEMO_AGENT_PREFIX}%"),
+                "DELETE FROM ai_training_reviews WHERE tenant_id = ? AND id LIKE ?",
+                (tenant_id, f"{DEMO_REVIEW_PREFIX}%"),
             )
             conn.execute(
-                "DELETE FROM daily_activity_logs WHERE tenant_id = ? AND (id LIKE ? OR agent_id LIKE ?)",
-                (tenant_id, f"{DEMO_LOG_PREFIX}%", f"{DEMO_AGENT_PREFIX}%"),
+                "DELETE FROM daily_activity_logs WHERE tenant_id = ? AND id LIKE ?",
+                (tenant_id, f"{DEMO_LOG_PREFIX}%"),
             )
             conn.execute(
-                "DELETE FROM customer_followups WHERE tenant_id = ? AND (id LIKE ? OR agent_id LIKE ?)",
-                (tenant_id, f"{DEMO_FOLLOWUP_PREFIX}%", f"{DEMO_AGENT_PREFIX}%"),
+                "DELETE FROM customer_followups WHERE tenant_id = ? AND id LIKE ?",
+                (tenant_id, f"{DEMO_FOLLOWUP_PREFIX}%"),
             )
             conn.execute(
-                "DELETE FROM customers WHERE tenant_id = ? AND (id LIKE ? OR agent_id LIKE ?)",
-                (tenant_id, f"{DEMO_CUSTOMER_PREFIX}%", f"{DEMO_AGENT_PREFIX}%"),
+                "DELETE FROM customers WHERE tenant_id = ? AND id LIKE ?",
+                (tenant_id, f"{DEMO_CUSTOMER_PREFIX}%"),
             )
             conn.execute(
                 "DELETE FROM users WHERE tenant_id = ? AND id LIKE ?",
@@ -61,19 +61,51 @@ def reset_demo_dataset(repo: Any, tenant_id: str) -> None:
             )
         return
 
-    for table_name, prefixes in {
-        "closing_scores": (DEMO_SCORE_PREFIX, DEMO_AGENT_PREFIX),
-        "reviews": (DEMO_REVIEW_PREFIX, DEMO_AGENT_PREFIX),
-        "daily_logs": (DEMO_LOG_PREFIX, DEMO_AGENT_PREFIX),
-        "followups": (DEMO_FOLLOWUP_PREFIX, DEMO_AGENT_PREFIX),
-        "customers": (DEMO_CUSTOMER_PREFIX, DEMO_AGENT_PREFIX),
+    for table_name, prefix in {
+        "closing_scores": DEMO_SCORE_PREFIX,
+        "reviews": DEMO_REVIEW_PREFIX,
+        "daily_logs": DEMO_LOG_PREFIX,
+        "followups": DEMO_FOLLOWUP_PREFIX,
+        "customers": DEMO_CUSTOMER_PREFIX,
         "users": (DEMO_AGENT_PREFIX,),
     }.items():
         table = getattr(repo, table_name)
         for row_id, row in list(table.items()):
-            agent_id = getattr(row, "agent_id", "")
-            if row.tenant_id == tenant_id and (row_id.startswith(prefixes[0]) or agent_id.startswith(DEMO_AGENT_PREFIX)):
+            row_prefix = prefix[0] if isinstance(prefix, tuple) else prefix
+            if row.tenant_id == tenant_id and row_id.startswith(row_prefix):
                 del table[row_id]
+
+
+def count_demo_dataset(repo: Any, tenant_id: str) -> dict[str, int]:
+    """Count only records with deterministic demo IDs."""
+    prefixes = {
+        "agents": ("users", DEMO_AGENT_PREFIX),
+        "customers": ("customers", DEMO_CUSTOMER_PREFIX),
+        "daily_logs": ("daily_activity_logs", DEMO_LOG_PREFIX),
+        "reviews": ("ai_training_reviews", DEMO_REVIEW_PREFIX),
+        "closing_scores": ("closing_scores", DEMO_SCORE_PREFIX),
+    }
+    if hasattr(repo, "_connect"):
+        counts: dict[str, int] = {}
+        with repo._connect() as conn:
+            for key, (table_name, prefix) in prefixes.items():
+                counts[key] = conn.execute(
+                    f"SELECT COUNT(*) FROM {table_name} WHERE tenant_id = ? AND id LIKE ?",
+                    (tenant_id, f"{prefix}%"),
+                ).fetchone()[0]
+        return counts
+
+    table_lookup = {
+        "agents": repo.users,
+        "customers": repo.customers,
+        "daily_logs": repo.daily_logs,
+        "reviews": repo.reviews,
+        "closing_scores": repo.closing_scores,
+    }
+    return {
+        key: sum(1 for row_id, row in table_lookup[key].items() if row.tenant_id == tenant_id and row_id.startswith(prefix))
+        for key, (_, prefix) in prefixes.items()
+    }
 
 
 def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) -> dict[str, int]:
@@ -143,6 +175,7 @@ def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) 
                 )
             )
 
+    log_index = 1
     for agent_index, agent in enumerate(agents, start=1):
         for day_offset in range(DEMO_LOG_DAYS):
             log_date = today - timedelta(days=day_offset)
@@ -158,18 +191,19 @@ def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) 
                 meeting_count=meetings,
                 closing_count=closings,
                 notes=_log_note(agent_index, day_offset),
-                id=f"{DEMO_LOG_PREFIX}{agent_index:03d}_{day_offset:02d}",
+                id=f"{DEMO_LOG_PREFIX}{log_index:03d}",
                 created_at=now - timedelta(days=day_offset, minutes=agent_index),
             )
             repo.add_daily_log(log)
             review = review_daily_performance(log)
-            review.id = f"{DEMO_REVIEW_PREFIX}{agent_index:03d}_{day_offset:02d}"
+            review.id = f"{DEMO_REVIEW_PREFIX}{log_index:03d}"
             review.created_at = log.created_at
             repo.add_review(review)
             score = calculate_hidden_closing_score(log)
-            score.id = f"{DEMO_SCORE_PREFIX}{agent_index:03d}_{day_offset:02d}"
+            score.id = f"{DEMO_SCORE_PREFIX}{log_index:03d}"
             score.created_at = log.created_at
             repo.add_closing_score(score)
+            log_index += 1
 
     return {
         "agents": DEMO_AGENT_COUNT,

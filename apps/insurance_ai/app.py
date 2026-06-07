@@ -25,9 +25,12 @@ from apps.insurance_ai.services.ocr_service import (
     extract_text_from_image,
 )
 from apps.insurance_ai.services.demo_dataset_service import (
+    DEMO_AGENT_PREFIX,
+    count_demo_dataset,
     demo_dataset_allowed,
     generate_demo_ai_insights,
     generate_demo_dashboard_metrics,
+    reset_demo_dataset,
     seed_demo_dataset,
 )
 from apps.insurance_ai.domain.agents.closing_agent import calculate_hidden_closing_score
@@ -645,9 +648,11 @@ def render_demo_dataset_controls(repo: SQLiteGroupTrainingRepository, user, loca
             t(
                 locale,
                 flash["message_key"],
-                agents=flash["counts"]["agents"],
-                customers=flash["counts"]["customers"],
-                logs=flash["counts"]["daily_logs"],
+                agents=flash.get("counts", {}).get("agents", 0),
+                customers=flash.get("counts", {}).get("customers", 0),
+                logs=flash.get("counts", {}).get("daily_logs", 0),
+                reviews=flash.get("counts", {}).get("reviews", 0),
+                scores=flash.get("counts", {}).get("closing_scores", 0),
             )
         )
     with st.expander(t(locale, "demo.dataset_title")):
@@ -664,10 +669,29 @@ def render_demo_dataset_controls(repo: SQLiteGroupTrainingRepository, user, loca
             st.session_state["demo_dataset_flash"] = {"message_key": "demo.seed_success", "counts": counts}
             st.rerun()
         if reset_clicked:
-            counts = seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+            reset_demo_dataset(repo, TENANT_ID)
+            counts = count_demo_dataset(repo, TENANT_ID)
             st.session_state["demo_dataset_flash"] = {"message_key": "demo.reset_success", "counts": counts}
             st.rerun()
     return False
+
+
+def render_demo_dataset_status(repo: SQLiteGroupTrainingRepository, locale: str) -> dict[str, int]:
+    counts = count_demo_dataset(repo, TENANT_ID)
+    st.subheader(t(locale, "demo.status_title"))
+    status_cols = st.columns(5)
+    for column, (label_key, key) in zip(
+        status_cols,
+        [
+            ("demo.status_agents", "agents"),
+            ("demo.status_customers", "customers"),
+            ("demo.status_daily_logs", "daily_logs"),
+            ("demo.status_reviews", "reviews"),
+            ("demo.status_hidden_scores", "closing_scores"),
+        ],
+    ):
+        column.metric(t(locale, label_key), counts[key])
+    return counts
 
 
 def dashboard_metric_rows(metrics: dict) -> list[tuple[str, str]]:
@@ -784,6 +808,13 @@ def report_agents(repo: SQLiteGroupTrainingRepository, user):
     direct_agents = visible_agents(repo, user)
     if direct_agents:
         return direct_agents
+    demo_agents = [
+        candidate
+        for candidate in repo.list_users(TENANT_ID)
+        if candidate.role == UserRole.AGENT and candidate.id.startswith(DEMO_AGENT_PREFIX)
+    ]
+    if demo_agents:
+        return demo_agents
     return [candidate for candidate in repo.list_users(TENANT_ID) if candidate.role == UserRole.AGENT]
 
 
@@ -1319,6 +1350,7 @@ def manager_dashboard_page(user, locale: str) -> None:
         return
     repo = get_repo()
     render_demo_dataset_controls(repo, user, locale)
+    render_demo_dataset_status(repo, locale)
     manager_id = user.id if user.role == UserRole.MANAGER else "mgr_001"
     dashboard = DashboardService(repo).manager_dashboard(TENANT_ID, manager_id, user.role)
     if user.role != UserRole.AGENT and not dashboard["agents"]:

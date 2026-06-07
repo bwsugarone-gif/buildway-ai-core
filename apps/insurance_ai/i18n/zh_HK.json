@@ -234,8 +234,14 @@
   "demo.load_dataset": "載入 Demo 數據",
   "demo.reset_dataset": "重置 Demo 數據",
   "demo.confirm_reset": "我確認只會重置 demo records。",
-  "demo.seed_success": "Demo 數據已載入：{agents} 位代理、{customers} 位客戶、{logs} 條每日紀錄。",
+  "demo.seed_success": "Demo 數據已載入：{agents} 位代理、{customers} 位客戶、{logs} 條每日紀錄、{reviews} 條 AI 評價、{scores} 條隱藏評分。",
   "demo.not_allowed": "Demo 數據重置只限 Demo tenant 或 Cloud demo mode 使用。",
+  "demo.status_title": "Demo 數據狀態",
+  "demo.status_agents": "Demo 代理",
+  "demo.status_customers": "Demo 客戶",
+  "demo.status_daily_logs": "Demo 每日記錄",
+  "demo.status_reviews": "Demo AI 評價",
+  "demo.status_hidden_scores": "Demo 隱藏評分",
   "dashboard.team_total_customers": "團隊總客戶數",
   "dashboard.today_activity_count": "今日活動數",
   "dashboard.weekly_followup_count": "本週跟進數",
@@ -253,5 +259,5 @@
   "training.followup_customers": "需要跟進客戶",
   "training.agent_activity_reminder": "代理活動提醒：最新風險級別為 {risk}。請保持備註更新，並為每位活躍客戶確認下一步行動。",
   "training.manager_team_recommendation": "主管團隊建議：目前有 {low_active} 位低活躍代理及 {risk_agents} 位風險代理需要 Coaching 關注。",
-  "demo.reset_success": "Demo 數據已重置並重新載入：{agents} 位代理、{customers} 位客戶、{logs} 條每日紀錄。"
+  "demo.reset_success": "Demo 數據已重置。剩餘 demo records：{agents} 位代理、{customers} 位客戶、{logs} 條每日紀錄、{reviews} 條 AI 評價、{scores} 條隱藏評分。"
 }

@@ -234,8 +234,14 @@
   "demo.load_dataset": "Load Demo Data",
   "demo.reset_dataset": "Reset Demo Data",
   "demo.confirm_reset": "I understand this will reset demo records only.",
-  "demo.seed_success": "Demo data loaded: {agents} agents, {customers} customers, {logs} daily logs.",
+  "demo.seed_success": "Demo data loaded: {agents} agents, {customers} customers, {logs} daily logs, {reviews} AI reviews, and {scores} hidden scores.",
   "demo.not_allowed": "Demo data reset is available only for the demo tenant or cloud demo mode.",
+  "demo.status_title": "Demo Data Status",
+  "demo.status_agents": "Demo agents",
+  "demo.status_customers": "Demo customers",
+  "demo.status_daily_logs": "Demo daily logs",
+  "demo.status_reviews": "Demo AI reviews",
+  "demo.status_hidden_scores": "Demo hidden scores",
   "dashboard.team_total_customers": "Team total customers",
   "dashboard.today_activity_count": "Today activity count",
   "dashboard.weekly_followup_count": "This week follow-ups",
@@ -253,5 +259,5 @@
   "training.followup_customers": "Customers needing follow-up",
   "training.agent_activity_reminder": "Agent activity reminder: latest risk level is {risk}. Keep notes updated and confirm the next action for each active customer.",
   "training.manager_team_recommendation": "Manager team recommendation: {low_active} low-activity agents and {risk_agents} risk agents need coaching attention.",
-  "demo.reset_success": "Demo data reset and reloaded: {agents} agents, {customers} customers, {logs} daily logs."
+  "demo.reset_success": "Demo data reset. Remaining demo records: {agents} agents, {customers} customers, {logs} daily logs, {reviews} AI reviews, and {scores} hidden scores."
 }

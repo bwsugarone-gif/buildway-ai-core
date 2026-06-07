@@ -1,5 +1,6 @@
 ﻿import json
 import inspect
+from datetime import date
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -9,11 +10,14 @@ from apps.insurance_ai.services.demo_dataset_service import (
     DEMO_AGENT_PREFIX,
     DEMO_CUSTOMER_PREFIX,
     DEMO_LOG_PREFIX,
+    DEMO_REVIEW_PREFIX,
+    DEMO_SCORE_PREFIX,
+    count_demo_dataset,
     generate_demo_dashboard_metrics,
     reset_demo_dataset,
     seed_demo_dataset,
 )
-from apps.insurance_ai.domain.models import User, UserRole
+from apps.insurance_ai.domain.models import Customer, CustomerStage, DailyActivityLog, User, UserRole
 from apps.insurance_ai.domain.services.dashboard_service import DashboardService
 from apps.insurance_ai.domain.services.repository import build_in_memory_repository
 from apps.insurance_ai.domain.services.sqlite_repository import DEFAULT_TEAM_ID
@@ -33,6 +37,7 @@ def test_demo_dataset_can_seed_20_agents():
 
     assert counts["agents"] == 20
     assert len(demo_agents) == 20
+    assert repo.get_user(TENANT_ID, "demo_agent_001") is not None
 
 
 def test_demo_dataset_can_seed_200_customers():
@@ -43,6 +48,7 @@ def test_demo_dataset_can_seed_200_customers():
 
     assert counts["customers"] == 200
     assert len(demo_customers) == 200
+    assert repo.get_customer(TENANT_ID, "demo_customer_001") is not None
 
 
 def test_demo_dataset_can_seed_500_activity_logs_and_reviews():
@@ -54,6 +60,7 @@ def test_demo_dataset_can_seed_500_activity_logs_and_reviews():
 
     assert counts["daily_logs"] == 500
     assert len(demo_logs) == 500
+    assert any(log.id == "demo_log_001" for log in demo_logs)
     assert len([review for review in dashboard["reviews"] if review.agent_id.startswith(DEMO_AGENT_PREFIX)]) == 500
     assert len([score for score in dashboard["closing_scores"] if score.agent_id.startswith(DEMO_AGENT_PREFIX)]) == 500
 
@@ -63,12 +70,46 @@ def test_demo_dataset_creates_ai_training_reviews():
 
     seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
 
-    assert len([review for review in repo.list_reviews(TENANT_ID) if review.agent_id.startswith(DEMO_AGENT_PREFIX)]) == 500
+    demo_reviews = [review for review in repo.list_reviews(TENANT_ID) if review.id.startswith(DEMO_REVIEW_PREFIX)]
+
+    assert len(demo_reviews) == 500
+    assert any(review.id == "demo_review_001" for review in demo_reviews)
+
+
+def test_demo_dataset_creates_hidden_scores():
+    repo = build_in_memory_repository()
+
+    seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+    demo_scores = [score for score in repo.list_closing_scores(TENANT_ID) if score.id.startswith(DEMO_SCORE_PREFIX)]
+
+    assert len(demo_scores) == 500
+    assert any(score.id == "demo_score_001" for score in demo_scores)
 
 
 def test_reset_demo_dataset_removes_only_demo_records():
     repo = build_in_memory_repository()
     seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+    repo.add_customer(
+        Customer(
+            TENANT_ID,
+            DEFAULT_TEAM_ID,
+            "agt_001",
+            "Real Customer",
+            CustomerStage.WARM,
+            id="cust_real_001",
+        )
+    )
+    repo.add_daily_log(
+        DailyActivityLog(
+            TENANT_ID,
+            DEFAULT_TEAM_ID,
+            "agt_001",
+            date.today(),
+            1,
+            1,
+            id="log_real_001",
+        )
+    )
 
     reset_demo_dataset(repo, TENANT_ID)
 
@@ -76,6 +117,22 @@ def test_reset_demo_dataset_removes_only_demo_records():
     assert [customer for customer in repo.list_customers(TENANT_ID) if customer.id.startswith(DEMO_CUSTOMER_PREFIX)] == []
     assert [log for log in repo.list_logs(TENANT_ID) if log.id.startswith(DEMO_LOG_PREFIX)] == []
     assert repo.get_user(TENANT_ID, "agt_001") is not None
+    assert repo.get_customer(TENANT_ID, "cust_real_001") is not None
+    assert any(log.id == "log_real_001" for log in repo.list_logs(TENANT_ID))
+
+
+def test_demo_dataset_status_counts_all_seeded_records():
+    repo = build_in_memory_repository()
+
+    seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+
+    assert count_demo_dataset(repo, TENANT_ID) == {
+        "agents": 20,
+        "customers": 200,
+        "daily_logs": 500,
+        "reviews": 500,
+        "closing_scores": 500,
+    }
 
 
 def test_manager_dashboard_metrics_are_generated_from_demo_dataset():
@@ -112,7 +169,8 @@ def test_report_agents_lets_manager_see_demo_team_reviews_with_fallback():
     agent_ids = {agent.id for agent in report_agents(repo, manager)}
     visible_reviews = [review for review in repo.list_reviews(TENANT_ID) if review.agent_id in agent_ids]
 
-    assert len(agent_ids) >= 20
+    assert len(agent_ids) == 20
+    assert all(agent_id.startswith(DEMO_AGENT_PREFIX) for agent_id in agent_ids)
     assert len(visible_reviews) == 500
 
 
@@ -126,6 +184,7 @@ def test_agent_only_sees_own_ai_reviews():
 
     assert agent_ids == {f"{DEMO_AGENT_PREFIX}001"}
     assert len(visible_reviews) == 25
+    assert len(agent_ids) < 20
 
 
 def test_render_demo_dataset_controls_uses_unique_keys():
@@ -162,6 +221,12 @@ def test_demo_i18n_keys_match():
         "dashboard.team_total_customers",
         "dashboard.today_activity_count",
         "dashboard.top_agents",
+        "demo.status_title",
+        "demo.status_agents",
+        "demo.status_customers",
+        "demo.status_daily_logs",
+        "demo.status_reviews",
+        "demo.status_hidden_scores",
         "training.demo_insights",
     ]:
         assert key in zh

@@ -1,0 +1,314 @@
+{
+  "fos_components.py::render_company_sidebar": {
+    "reads": [
+      "cover",
+      "company_metadata",
+      "market_data"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_competitive_landscape": {
+    "reads": [
+      "peer_comparison",
+      "competitive_analysis",
+      "competitive_landscape",
+      "cover",
+      "product_lines",
+      "market_positioning",
+      "strengths",
+      "weaknesses",
+      "future_strategy",
+      "peers",
+      "competitors",
+      "summary",
+      "description",
+      "sector",
+      "name",
+      "company_name",
+      "ticker"
+    ],
+    "canonical": [
+      "peer_comparison",
+      "competitive_landscape"
+    ],
+    "legacy": []
+  },
+  "fos_components.py::render_confidence_breakdown": {
+    "reads": [
+      "source_registry",
+      "cover",
+      "source_transparency",
+      "confidence_level",
+      "data_confidence",
+      "financial_coverage",
+      "financial_data_coverage",
+      "news_verification",
+      "news_score",
+      "hkex_verification",
+      "hkex_score",
+      "agent_consensus",
+      "consensus_score",
+      "data_freshness",
+      "freshness_score",
+      "overall_score",
+      "score"
+    ],
+    "canonical": [
+      "source_registry"
+    ],
+    "legacy": [
+      "source_transparency",
+      "data_confidence"
+    ]
+  },
+  "fos_components.py::render_risk_event_cards": {
+    "reads": [
+      "risk_assessment_v2",
+      "risk_analysis",
+      "risk_items",
+      "risks",
+      "risk_factors",
+      "category",
+      "type",
+      "reason",
+      "description",
+      "probability",
+      "prob",
+      "impact",
+      "impact_level",
+      "monitoring",
+      "suggested_monitoring",
+      "opinion",
+      "view",
+      "stance",
+      "reasoning",
+      "rationale",
+      "analysis",
+      "confidence",
+      "confidence_score"
+    ],
+    "canonical": [
+      "risk_assessment_v2"
+    ],
+    "legacy": [
+      "risk_analysis",
+      "confidence_score"
+    ]
+  },
+  "fos_components.py::render_multi_agent_committee": {
+    "reads": [
+      "investment_committee",
+      "agents",
+      "opinion",
+      "view",
+      "stance",
+      "reasoning",
+      "rationale",
+      "analysis",
+      "confidence",
+      "confidence_score",
+      "verdict",
+      "final_recommendation",
+      "committee_summary",
+      "bull_score",
+      "bear_score",
+      "overall_confidence"
+    ],
+    "canonical": [],
+    "legacy": [
+      "confidence_score"
+    ]
+  },
+  "fos_components.py::render_market_snapshot": {
+    "reads": [
+      "market_data",
+      "current_price",
+      "price",
+      "week_52_high",
+      "high_52w",
+      "week_52_low",
+      "low_52w",
+      "volume",
+      "avg_volume",
+      "change_pct",
+      "price_change_pct"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_financial_trends": {
+    "reads": [
+      "financial_analysis",
+      "trends",
+      "financial_trends",
+      "year",
+      "period",
+      "value",
+      "amount"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_news_sentiment": {
+    "reads": [
+      "news_analysis",
+      "positive_count",
+      "positive",
+      "neutral_count",
+      "neutral",
+      "negative_count",
+      "negative",
+      "credibility",
+      "news_credibility",
+      "catalysts",
+      "catalyst_events",
+      "watchlist",
+      "monitoring_items"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_investment_conclusion": {
+    "reads": [
+      "investment_conclusion",
+      "investment_committee",
+      "rating",
+      "recommendation",
+      "final_recommendation",
+      "horizon",
+      "investment_horizon",
+      "investor_profile",
+      "suitable_for",
+      "summary",
+      "conclusion_summary",
+      "committee_summary",
+      "target_price",
+      "price_target",
+      "upside",
+      "upside_pct",
+      "decision_basis",
+      "factor",
+      "score",
+      "weight"
+    ],
+    "canonical": [
+      "investment_conclusion"
+    ],
+    "legacy": []
+  },
+  "fos_components.py::render_peer_comparison": {
+    "reads": [
+      "competitive_landscape",
+      "peers",
+      "subject",
+      "name",
+      "company_name",
+      "_is_subject",
+      "ticker",
+      "pe_ratio",
+      "pe",
+      "pb_ratio",
+      "pb",
+      "dividend_yield",
+      "div_yield",
+      "market_cap_bn",
+      "market_cap",
+      "risk_score",
+      "strengths",
+      "weaknesses"
+    ],
+    "canonical": [
+      "competitive_landscape"
+    ],
+    "legacy": []
+  },
+  "fos_components.py::render_peer_comparison_analysis": {
+    "reads": [
+      "peer_comparison_v5",
+      "comparison_table",
+      "peer_verdict",
+      "market_cap_bn",
+      "market_cap",
+      "revenue_growth",
+      "ticker",
+      "company_name",
+      "pe_ratio",
+      "pb_ratio",
+      "roe",
+      "dividend_yield"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_source_transparency": {
+    "reads": [
+      "source_registry",
+      "source_transparency",
+      "cover",
+      "confidence_level",
+      "data_confidence",
+      "coverage_pct",
+      "name",
+      "verified_sources",
+      "confidence_reason",
+      "market_data",
+      "valid_ticker_price_unavailable",
+      "price_unavailable",
+      "market_data_status",
+      "note"
+    ],
+    "canonical": [
+      "source_registry"
+    ],
+    "legacy": [
+      "source_transparency",
+      "data_confidence",
+      "verified_sources"
+    ]
+  },
+  "fos_components.py::render_risk_dashboard": {
+    "reads": [
+      "risk_assessment_v2",
+      "risk_items",
+      "composite_score",
+      "risk_label",
+      "score_raw",
+      "score",
+      "risk_name",
+      "level",
+      "reason",
+      "monitoring_signal",
+      "weight"
+    ],
+    "canonical": [
+      "risk_assessment_v2"
+    ],
+    "legacy": []
+  },
+  "fos_components.py::render_bull_bear_debate": {
+    "reads": [
+      "agent_opinions_v2",
+      "bull_agents",
+      "bear_agents",
+      "verdict",
+      "name",
+      "view",
+      "reasons",
+      "bull_score",
+      "bear_score",
+      "confidence",
+      "summary",
+      "committee_summary",
+      "recommendation",
+      "final_recommendation"
+    ],
+    "canonical": [],
+    "legacy": []
+  },
+  "fos_components.py::render_market_sentiment_background": {
+    "reads": [],
+    "canonical": [],
+    "legacy": []
+  }
+}

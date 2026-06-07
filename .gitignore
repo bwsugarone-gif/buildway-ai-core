@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Generated
+reports/*.pdf
+apps/*/reports/*.pdf
+*.log
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Database
+*.sqlite
+*.sqlite3
+
+database/*.sqlite
+database/*.sqlite3
+
+apps/database/*.sqlite
+apps/database/*.sqlite3
+
+# Python cache
+**/__pycache__/
+
+# VSCode
+.vscode/settings.json
+
+# Local audit reports
+*_REPORT.md
+PATH_MIGRATION_AUDIT.md
+PATH_MIGRATION_FIX_REPORT.md
+SYNTAX_REPAIR_REPORT.md
+TEST_STABILIZATION_REPORT.md
+python-311-env-fix-report.md
+insurance-ai-import-fix-report.md
+insurance-ai-merge-report.md

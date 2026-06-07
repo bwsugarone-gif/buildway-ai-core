@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from apps.insurance_ai.domain.agents.closing_agent import calculate_hidden_closing_score
 from apps.insurance_ai.domain.agents.training_agent import review_daily_performance
-from apps.insurance_ai.domain.models import Customer, CustomerFollowup, CustomerStage, DailyActivityLog, User, UserRole
+from apps.insurance_ai.domain.models import Customer, CustomerFollowup, CustomerStage, DailyActivityLog, User, UserRole, utc_now
 from apps.insurance_ai.domain.services.auth_service import hash_password
 
 
@@ -113,7 +113,7 @@ def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) 
         return {"agents": 0, "customers": 0, "daily_logs": 0, "reviews": 0, "closing_scores": 0}
     reset_demo_dataset(repo, tenant_id)
     today = date.today()
-    now = datetime.utcnow()
+    now = utc_now()
 
     agents = []
     for index in range(1, DEMO_AGENT_COUNT + 1):

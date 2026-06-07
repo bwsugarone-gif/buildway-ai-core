@@ -16,6 +16,7 @@ from apps.insurance_ai.domain.models import (
     Team,
     User,
     UserRole,
+    utc_now,
 )
 from apps.insurance_ai.domain.services.auth_service import hash_password
 
@@ -33,7 +34,7 @@ def _date_to_text(value: date | None) -> str | None:
 
 
 def _datetime_to_text(value: datetime | None) -> str:
-    return (value or datetime.utcnow()).isoformat(timespec="seconds")
+    return (value or utc_now()).isoformat(timespec="seconds")
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -41,7 +42,7 @@ def _parse_date(value: str | None) -> date | None:
 
 
 def _parse_datetime(value: str | None) -> datetime:
-    return datetime.fromisoformat(value) if value else datetime.utcnow()
+    return datetime.fromisoformat(value) if value else utc_now()
 
 
 class SQLiteGroupTrainingRepository:

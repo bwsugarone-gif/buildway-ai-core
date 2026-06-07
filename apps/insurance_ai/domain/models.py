@@ -7,13 +7,17 @@ All SaaS-owned records include tenant_id to preserve tenant isolation.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from uuid import uuid4
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid4().hex[:12]}"
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class UserRole(str, Enum):
@@ -49,7 +53,7 @@ class Team:
     id: str
     name: str
     manager_id: str
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 @dataclass
@@ -63,7 +67,7 @@ class Customer:
     notes: str = ""
     next_meeting_date: date | None = None
     id: str = field(default_factory=lambda: new_id("cust"))
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 @dataclass
@@ -73,7 +77,7 @@ class CustomerFollowup:
     agent_id: str
     note: str
     next_action: str = ""
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
     id: str = field(default_factory=lambda: new_id("follow"))
 
 
@@ -90,7 +94,7 @@ class DailyActivityLog:
     closing_count: int = 0
     notes: str = ""
     id: str = field(default_factory=lambda: new_id("log"))
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 @dataclass
@@ -104,7 +108,7 @@ class AITrainingReview:
     manager_feedback: str
     risk_level: str
     id: str = field(default_factory=lambda: new_id("review"))
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 @dataclass
@@ -116,4 +120,4 @@ class ClosingScore:
     hidden_score: int
     rationale: str
     id: str = field(default_factory=lambda: new_id("score"))
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)

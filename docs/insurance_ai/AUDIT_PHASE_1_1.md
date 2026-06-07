@@ -12,7 +12,7 @@
 
 | 項目 | 狀態 | 說明 |
 |------|------|------|
-| app.py 存在 | ✅ | `apps/streamlit_group_training/app.py` (308 行) |
+| app.py 存在 | ✅ | `apps/insurance_ai/app.py` (308 行) |
 | 真正使用資料庫 | ✅ | SQLite persistent storage |
 | 不再使用 in-memory | ✅ | `GroupTrainingRepository` 僅用於測試 |
 | 真正寫入資料庫 | ✅ | 所有 CRUD 操作持久化 |
@@ -218,7 +218,7 @@
 
 ```bash
 cd buildway-ai-core-main
-python -m streamlit run apps/streamlit_group_training/app.py
+python -m streamlit run apps/insurance_ai/app.py
 ```
 
 **注意：** 目前 Windows 環境使用 Python 3.14.4
@@ -227,7 +227,7 @@ python -m streamlit run apps/streamlit_group_training/app.py
 
 ```bash
 # 使用 Python 3.11.9
-python3.11 -m streamlit run apps/streamlit_group_training/app.py
+python3.11 -m streamlit run apps/insurance_ai/app.py
 
 # 或使用 Docker
 docker run -p 8501:8501 -v ./database:/app/database buildway-group-training:latest

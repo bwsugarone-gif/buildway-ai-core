@@ -1,5 +1,7 @@
-"""Buildway AI Core default Streamlit entrypoint.
+"""Buildway AI Group Training System Streamlit Cloud entrypoint."""
 
-Currently launches Stock AI. Future apps should live under apps/<app_name>/.
-"""
-from apps.stock_ai import app  # noqa: F401
+from apps.insurance_ai.app import main
+
+
+if __name__ == "__main__":
+    main()

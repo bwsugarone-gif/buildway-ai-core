@@ -7,7 +7,7 @@ Do not rebuild Insurance AI from zero. Merge it as a separate app under `apps/in
 The uploaded project already contains working Streamlit Group Training screens, domain agents, services, SQLite schema, i18n files, OCR flow, and tests. Rebuilding would waste time and may reintroduce bugs already fixed.
 
 ## What was migrated
-- `apps/streamlit_group_training/` -> `apps/insurance_ai/`
+- legacy Group Training Streamlit app -> `apps/insurance_ai/`
 - `verticals/group_training/` -> `apps/insurance_ai/domain/`
 - `verticals/crm/` -> `apps/insurance_ai/crm_shared/`
 - selected tests -> `tests/insurance_ai/`

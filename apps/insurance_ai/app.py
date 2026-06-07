@@ -2,7 +2,7 @@
 Buildway AI Core - Group Training MVP.
 
 Run with:
-    streamlit run apps/streamlit_group_training/app.py
+    streamlit run apps/insurance_ai/app.py
 """
 
 from __future__ import annotations

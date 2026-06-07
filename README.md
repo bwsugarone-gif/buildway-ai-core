@@ -1,9 +1,28 @@
-# Buildway AI Core
+﻿# Buildway AI Core
 
 企業級多行業 AI 平台核心
 
 ## Modules
 
+## Buildway AI Group Training System
+
+Current Streamlit Cloud entrypoint:
+
+```bash
+streamlit_app.py
+```
+
+Local direct run:
+
+```bash
+python -m streamlit run apps/insurance_ai/app.py
+```
+
+Module:
+
+```text
+apps/insurance_ai
+```
 ### ✅ Stock AI
 
 狀態：Production Ready

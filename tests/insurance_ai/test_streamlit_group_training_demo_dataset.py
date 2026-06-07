@@ -5,7 +5,19 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from apps.insurance_ai.app import report_agents, render_demo_dataset_controls
+from apps.insurance_ai.app import (
+    CONVERSION_CLOSED,
+    DATE_RANGE_7_DAYS,
+    DATE_RANGE_TODAY,
+    PRIORITY_HIGH,
+    build_agent_coaching_plan,
+    customer_followup_recommendation_key,
+    filter_customers,
+    filter_daily_logs,
+    filter_reviews,
+    report_agents,
+    render_demo_dataset_controls,
+)
 from apps.insurance_ai.services.demo_dataset_service import (
     DEMO_AGENT_PREFIX,
     DEMO_CUSTOMER_PREFIX,
@@ -38,6 +50,8 @@ def test_demo_dataset_can_seed_20_agents():
     assert counts["agents"] == 20
     assert len(demo_agents) == 20
     assert repo.get_user(TENANT_ID, "demo_agent_001") is not None
+    assert demo_agents[0].name
+    assert "Demo Agent" in demo_agents[0].name
 
 
 def test_demo_dataset_can_seed_200_customers():
@@ -49,6 +63,8 @@ def test_demo_dataset_can_seed_200_customers():
     assert counts["customers"] == 200
     assert len(demo_customers) == 200
     assert repo.get_customer(TENANT_ID, "demo_customer_001") is not None
+    assert any("陳" in customer.name or "李" in customer.name for customer in demo_customers)
+    assert any("保障" in customer.notes or "保險" in customer.notes for customer in demo_customers)
 
 
 def test_demo_dataset_can_seed_500_activity_logs_and_reviews():
@@ -133,6 +149,92 @@ def test_demo_dataset_status_counts_all_seeded_records():
         "reviews": 500,
         "closing_scores": 500,
     }
+
+
+def test_customer_filters_by_status_agent_today_and_priority():
+    repo = build_in_memory_repository()
+    seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+    customers = repo.list_customers(TENANT_ID)
+
+    hot_customers = filter_customers(customers, stage=CustomerStage.HOT.value)
+    agent_customers = filter_customers(customers, agent_id="demo_agent_001")
+    today_customers = filter_customers(customers, today_followup=True)
+    high_priority = filter_customers(customers, priority=PRIORITY_HIGH)
+
+    assert hot_customers
+    assert all(customer.stage == CustomerStage.HOT for customer in hot_customers)
+    assert agent_customers
+    assert all(customer.agent_id == "demo_agent_001" for customer in agent_customers)
+    assert today_customers
+    assert all(customer.next_meeting_date == date.today() for customer in today_customers)
+    assert high_priority
+    assert all(customer.stage in {CustomerStage.HOT, CustomerStage.PROPOSAL} for customer in high_priority)
+
+
+def test_daily_log_filters_by_date_range_and_closing_status():
+    repo = build_in_memory_repository()
+    seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+    logs = repo.list_logs(TENANT_ID)
+
+    today_logs = filter_daily_logs(logs, date_range=DATE_RANGE_TODAY)
+    week_closed_logs = filter_daily_logs(logs, date_range=DATE_RANGE_7_DAYS, closing_filter=CONVERSION_CLOSED)
+
+    assert len(today_logs) == 20
+    assert all(log.activity_date == date.today() for log in today_logs)
+    assert week_closed_logs
+    assert all(log.closing_count > 0 for log in week_closed_logs)
+    assert all((date.today() - log.activity_date).days < 7 for log in week_closed_logs)
+
+
+def test_ai_training_reviews_filter_by_risk():
+    repo = build_in_memory_repository()
+    seed_demo_dataset(repo, TENANT_ID, DEFAULT_TEAM_ID, "mgr_001")
+    reviews = repo.list_reviews(TENANT_ID)
+
+    high_risk_reviews = filter_reviews(reviews, risk_level="High")
+
+    assert high_risk_reviews
+    assert all(review.risk_level == "High" for review in high_risk_reviews)
+
+
+def test_customer_followup_recommendations_are_stage_specific():
+    hot = Customer(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", "Hot", CustomerStage.HOT)
+    proposal = Customer(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", "Proposal", CustomerStage.PROPOSAL)
+    cold = Customer(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", "Cold", CustomerStage.COLD)
+
+    assert customer_followup_recommendation_key(hot) == "recommendation.customer_hot"
+    assert customer_followup_recommendation_key(proposal) == "recommendation.customer_proposal"
+    assert customer_followup_recommendation_key(cold) == "recommendation.customer_cold"
+
+
+def test_coaching_plan_detects_high_calls_low_appointments():
+    logs = [
+        DailyActivityLog(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", date.today(), call_count=40, whatsapp_count=10, appointment_count=1)
+    ]
+
+    plan = build_agent_coaching_plan(logs, [], [])
+
+    assert plan["issue_key"] == "coaching.issue_appointment_conversion"
+
+
+def test_coaching_plan_detects_high_appointments_low_closings():
+    logs = [
+        DailyActivityLog(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", date.today(), call_count=15, whatsapp_count=10, appointment_count=5, closing_count=0)
+    ]
+
+    plan = build_agent_coaching_plan(logs, [], [])
+
+    assert plan["issue_key"] == "coaching.issue_closing_conversion"
+
+
+def test_coaching_plan_detects_low_activity():
+    logs = [
+        DailyActivityLog(TENANT_ID, DEFAULT_TEAM_ID, "demo_agent_001", date.today(), call_count=3, whatsapp_count=2, appointment_count=0)
+    ]
+
+    plan = build_agent_coaching_plan(logs, [], [])
+
+    assert plan["issue_key"] == "coaching.issue_low_activity"
 
 
 def test_manager_dashboard_metrics_are_generated_from_demo_dataset():
@@ -227,6 +329,10 @@ def test_demo_i18n_keys_match():
         "demo.status_daily_logs",
         "demo.status_reviews",
         "demo.status_hidden_scores",
+        "filter.agent",
+        "priority.high",
+        "recommendation.customer_hot",
+        "coaching.title",
         "training.demo_insights",
     ]:
         assert key in zh

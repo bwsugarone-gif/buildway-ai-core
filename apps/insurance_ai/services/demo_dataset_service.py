@@ -22,6 +22,31 @@ DEMO_AGENT_COUNT = 20
 DEMO_CUSTOMER_COUNT = 200
 DEMO_LOG_DAYS = 25
 
+DEMO_AGENT_NAMES = [
+    "陳嘉豪",
+    "李美玲",
+    "黃志明",
+    "張穎欣",
+    "林俊傑",
+    "吳佩珊",
+    "何家俊",
+    "鄭雅婷",
+    "梁浩然",
+    "周凱彤",
+    "許文軒",
+    "郭詠儀",
+    "馬啟賢",
+    "羅芷晴",
+    "胡卓熙",
+    "葉曉彤",
+    "馮子朗",
+    "袁慧敏",
+    "潘樂賢",
+    "蔡心怡",
+]
+DEMO_CUSTOMER_SURNAMES = ["陳", "李", "黃", "張", "林", "吳", "何", "鄭", "梁", "周"]
+DEMO_CUSTOMER_GIVEN_NAMES = ["嘉豪", "美玲", "志明", "穎欣", "俊傑", "佩珊", "家俊", "雅婷", "浩然", "凱彤"]
+
 
 def demo_dataset_allowed(tenant_id: str) -> bool:
     return tenant_id == "tenant_buildway_demo" or os.environ.get("BUILDWAY_GROUP_TRAINING_CLOUD_DEMO", "").lower() in {
@@ -120,7 +145,7 @@ def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) 
         agent = User(
             tenant_id=tenant_id,
             id=f"{DEMO_AGENT_PREFIX}{index:03d}",
-            name=f"Demo Agent {index:02d}",
+            name=f"{DEMO_AGENT_NAMES[index - 1]} Demo Agent {index:02d}",
             email=f"demo.agent{index:02d}@buildway.demo",
             role=UserRole.AGENT,
             team_id=team_id,
@@ -153,7 +178,7 @@ def seed_demo_dataset(repo: Any, tenant_id: str, team_id: str, manager_id: str) 
             tenant_id=tenant_id,
             team_id=team_id,
             agent_id=agent.id,
-            name=f"Demo Customer {index:03d}",
+            name=_customer_name(index),
             stage=stage,
             phone=f"6{index:07d}",
             notes=_customer_note(stage, index),
@@ -294,30 +319,37 @@ def generate_demo_ai_insights(user, agents, customers, logs, reviews, scores) ->
 
 def _customer_note(stage: CustomerStage, index: int) -> str:
     if stage in {CustomerStage.HOT, CustomerStage.PROPOSAL}:
-        return f"High potential case. Needs proposal follow-up #{index}."
+        return f"高潛力保險客戶，已完成需要分析，適合跟進醫療及危疾保障方案 #{index}。"
     if stage == CustomerStage.WARM:
-        return f"Warm prospect. Confirm needs and next meeting #{index}."
+        return f"客戶對家庭保障有興趣，需要確認預算、受保人資料及下次會面時間 #{index}。"
     if stage == CustomerStage.CLOSED:
-        return f"Closed case. Prepare policy service follow-up #{index}."
+        return f"已成交保單，安排保單服務、繳費提醒及年度保障檢視 #{index}。"
     if stage == CustomerStage.LOST:
-        return f"Lost case. Keep light-touch renewal contact #{index}."
-    return f"Cold lead. Continue qualification #{index}."
+        return f"暫時未能成交，保留關係並於 30 日後輕量跟進保障需要 #{index}。"
+    return f"初步名單，建議以 WhatsApp 問候及保障缺口問題作輕量接觸 #{index}。"
 
 
 def _followup_note(stage: CustomerStage, index: int) -> str:
     if stage in {CustomerStage.HOT, CustomerStage.PROPOSAL}:
-        return f"Reviewed needs and prepared proposal pack #{index}."
+        return f"已檢視保障需要並準備建議書，需跟進保費及核保問題 #{index}。"
     if stage == CustomerStage.WARM:
-        return f"Confirmed interest and arranged next discussion #{index}."
-    return f"Completed routine follow-up #{index}."
+        return f"已確認客戶有興趣，安排下一次保障需要討論 #{index}。"
+    return f"已完成例行關係維繫，等待下一個合適跟進時機 #{index}。"
 
 
 def _next_action(stage: CustomerStage, next_meeting: date | None) -> str:
     if stage in {CustomerStage.HOT, CustomerStage.PROPOSAL}:
-        return f"Prepare closing conversation for {next_meeting.isoformat() if next_meeting else 'next meeting'}"
+        return f"準備成交對話及異議處理：{next_meeting.isoformat() if next_meeting else '下次會面'}"
     if stage == CustomerStage.WARM:
-        return f"Confirm appointment for {next_meeting.isoformat() if next_meeting else 'this week'}"
-    return "Keep in monthly nurture list"
+        return f"確認會面及需要分析資料：{next_meeting.isoformat() if next_meeting else '本週'}"
+    return "加入每月關係維繫清單"
+
+
+def _customer_name(index: int) -> str:
+    surname = DEMO_CUSTOMER_SURNAMES[(index - 1) % len(DEMO_CUSTOMER_SURNAMES)]
+    given_name = DEMO_CUSTOMER_GIVEN_NAMES[((index - 1) // len(DEMO_CUSTOMER_SURNAMES)) % len(DEMO_CUSTOMER_GIVEN_NAMES)]
+    cycle = ((index - 1) // (len(DEMO_CUSTOMER_SURNAMES) * len(DEMO_CUSTOMER_GIVEN_NAMES))) + 1
+    return f"{surname}{given_name}{cycle:02d}"
 
 
 def _activity_counts(agent_index: int, day_offset: int) -> tuple[int, int, int, int, int]:
@@ -338,10 +370,10 @@ def _activity_counts(agent_index: int, day_offset: int) -> tuple[int, int, int, 
 
 def _log_note(agent_index: int, day_offset: int) -> str:
     if agent_index >= 17:
-        return "Low activity day. Needs manager coaching."
+        return "低活動日，需要主管協助檢視 pipeline 及安排 call block。"
     if day_offset % 7 == 0:
-        return "Strong pipeline follow-up and proposal preparation."
-    return "Regular prospecting, appointments, and customer follow-up."
+        return "強勁 pipeline 跟進，已準備建議書及成交對話。"
+    return "恆常客戶接觸、約見安排及保障需要跟進。"
 
 
 def _latest_logs_by_agent(logs) -> dict[str, DailyActivityLog]:

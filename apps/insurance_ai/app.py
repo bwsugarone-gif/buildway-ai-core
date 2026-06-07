@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
@@ -52,6 +52,16 @@ from apps.insurance_ai.domain.services.sqlite_repository import (
 
 TENANT_ID = DEFAULT_TENANT_ID
 RAW_I18N_PREFIXES = ("nav.", "schedule.", "training.", "dashboard.", "risk.", "scoring_basis.", "scoring.", "ocr.", "demo.")
+PRIORITY_HIGH = "high"
+PRIORITY_MEDIUM = "medium"
+PRIORITY_LOW = "low"
+DATE_RANGE_TODAY = "today"
+DATE_RANGE_7_DAYS = "7_days"
+DATE_RANGE_30_DAYS = "30_days"
+DATE_RANGE_ALL = "all"
+CONVERSION_ALL = "all"
+CONVERSION_CLOSED = "closed"
+CONVERSION_NOT_CLOSED = "not_closed"
 
 
 def t(locale: str, key: str, **kwargs) -> str:
@@ -377,6 +387,52 @@ def schedule_recommendation_key(customers) -> str:
     return "schedule.recommendation_no_high_priority"
 
 
+def customer_followup_priority(customer) -> str:
+    if customer.stage in {CustomerStage.HOT, CustomerStage.PROPOSAL}:
+        return PRIORITY_HIGH
+    if customer.stage == CustomerStage.WARM:
+        return PRIORITY_MEDIUM
+    return PRIORITY_LOW
+
+
+def priority_label_key(priority: str) -> str:
+    return {
+        PRIORITY_HIGH: "priority.high",
+        PRIORITY_MEDIUM: "priority.medium",
+        PRIORITY_LOW: "priority.low",
+    }.get(priority, "priority.low")
+
+
+def customer_followup_recommendation_key(customer) -> str:
+    return {
+        CustomerStage.HOT: "recommendation.customer_hot",
+        CustomerStage.PROPOSAL: "recommendation.customer_proposal",
+        CustomerStage.WARM: "recommendation.customer_warm",
+        CustomerStage.COLD: "recommendation.customer_cold",
+        CustomerStage.CLOSED: "recommendation.customer_closed",
+        CustomerStage.LOST: "recommendation.customer_lost",
+    }.get(customer.stage, "recommendation.customer_cold")
+
+
+def date_range_start(range_key: str, today: date | None = None) -> date | None:
+    current = today or date.today()
+    if range_key == DATE_RANGE_TODAY:
+        return current
+    if range_key == DATE_RANGE_7_DAYS:
+        return current - timedelta(days=6)
+    if range_key == DATE_RANGE_30_DAYS:
+        return current - timedelta(days=29)
+    return None
+
+
+def in_date_range(value: date, range_key: str, today: date | None = None) -> bool:
+    start = date_range_start(range_key, today)
+    if start is None:
+        return True
+    current = today or date.today()
+    return start <= value <= current
+
+
 def chart_color_range() -> list[str]:
     return ["#2563eb", "#16a34a", "#f59e0b", "#dc2626", "#7c3aed", "#64748b"]
 
@@ -513,6 +569,8 @@ def customers_to_dataframe(customers, locale: str, repo: SQLiteGroupTrainingRepo
                 "phone": c.phone,
                 "next_meeting_date": c.next_meeting_date.isoformat() if c.next_meeting_date else "",
                 "today_meeting": yes_no(locale, c.next_meeting_date == date.today()),
+                "priority": t(locale, priority_label_key(customer_followup_priority(c))),
+                "recommendation": t(locale, customer_followup_recommendation_key(c)),
                 "notes": c.notes,
                 "created_at": c.created_at.strftime("%Y-%m-%d %H:%M"),
             }
@@ -526,6 +584,8 @@ def customers_to_dataframe(customers, locale: str, repo: SQLiteGroupTrainingRepo
             "phone",
             "next_meeting_date",
             "today_meeting",
+            "priority",
+            "recommendation",
             "notes",
             "created_at",
         ],
@@ -543,19 +603,33 @@ def today_schedule_to_dataframe(customers, locale: str, repo: SQLiteGroupTrainin
                 "agent_id": agent_display_name(repo, customer.agent_id) if repo else customer.agent_id,
                 "notes": customer.notes,
                 "today_meeting": yes_no(locale, customer.next_meeting_date == date.today()),
-                "priority": t(locale, schedule_priority_key(customer.stage)),
+                "priority": t(locale, priority_label_key(customer_followup_priority(customer))),
+                "recommendation": t(locale, customer_followup_recommendation_key(customer)),
             }
             for customer in sorted_customers
         ],
-        columns=["customer", "phone", "stage", "agent_id", "notes", "today_meeting", "priority"],
+        columns=["customer", "phone", "stage", "agent_id", "notes", "today_meeting", "priority", "recommendation"],
     )
 
 
-def filter_customers(customers, search_text: str = "", stage: str | None = None):
+def filter_customers(
+    customers,
+    search_text: str = "",
+    stage: str | None = None,
+    agent_id: str | None = None,
+    today_followup: bool | None = None,
+    priority: str | None = None,
+):
     query = search_text.strip().lower()
     filtered = customers
     if stage:
         filtered = [customer for customer in filtered if customer.stage.value == stage]
+    if agent_id:
+        filtered = [customer for customer in filtered if customer.agent_id == agent_id]
+    if today_followup is not None:
+        filtered = [customer for customer in filtered if (customer.next_meeting_date == date.today()) == today_followup]
+    if priority:
+        filtered = [customer for customer in filtered if customer_followup_priority(customer) == priority]
     if query:
         filtered = [
             customer
@@ -566,6 +640,118 @@ def filter_customers(customers, search_text: str = "", stage: str | None = None)
             or query in customer.agent_id.lower()
         ]
     return filtered
+
+
+def filter_daily_logs(
+    logs,
+    agent_id: str | None = None,
+    date_range: str = DATE_RANGE_ALL,
+    closing_filter: str = CONVERSION_ALL,
+):
+    filtered = logs
+    if agent_id:
+        filtered = [log for log in filtered if log.agent_id == agent_id]
+    filtered = [log for log in filtered if in_date_range(log.activity_date, date_range)]
+    if closing_filter == CONVERSION_CLOSED:
+        filtered = [log for log in filtered if log.closing_count > 0]
+    elif closing_filter == CONVERSION_NOT_CLOSED:
+        filtered = [log for log in filtered if log.closing_count == 0]
+    return filtered
+
+
+def filter_reviews(reviews, agent_id: str | None = None, risk_level: str | None = None, date_range: str = DATE_RANGE_ALL):
+    filtered = reviews
+    if agent_id:
+        filtered = [review for review in filtered if review.agent_id == agent_id]
+    if risk_level:
+        filtered = [review for review in filtered if review.risk_level == risk_level]
+    return [review for review in filtered if in_date_range(review.review_date, date_range)]
+
+
+def build_agent_coaching_plan(logs, reviews, scores) -> dict[str, object]:
+    calls = sum(log.call_count for log in logs)
+    whatsapp = sum(log.whatsapp_count for log in logs)
+    appointments = sum(log.appointment_count for log in logs)
+    meetings = sum(log.meeting_count for log in logs)
+    closings = sum(log.closing_count for log in logs)
+    outreach = calls + whatsapp
+    appointment_rate = appointments / max(outreach, 1)
+    closing_rate = closings / max(appointments, 1)
+    score_average = round(sum(score.hidden_score for score in scores) / len(scores), 1) if scores else 0.0
+    high_risk_reviews = len([review for review in reviews if review.risk_level == "High"])
+
+    if outreach < 20:
+        issue_key = "coaching.issue_low_activity"
+        recommendation_key = "coaching.recommendation_low_activity"
+        next_action_key = "coaching.next_action_low_activity"
+        manager_note_key = "coaching.manager_note_low_activity"
+    elif calls >= 30 and appointment_rate < 0.08:
+        issue_key = "coaching.issue_appointment_conversion"
+        recommendation_key = "coaching.recommendation_appointment_conversion"
+        next_action_key = "coaching.next_action_appointment_conversion"
+        manager_note_key = "coaching.manager_note_appointment_conversion"
+    elif appointments >= 3 and closing_rate < 0.15:
+        issue_key = "coaching.issue_closing_conversion"
+        recommendation_key = "coaching.recommendation_closing_conversion"
+        next_action_key = "coaching.next_action_closing_conversion"
+        manager_note_key = "coaching.manager_note_closing_conversion"
+    else:
+        issue_key = "coaching.issue_stable"
+        recommendation_key = "coaching.recommendation_stable"
+        next_action_key = "coaching.next_action_stable"
+        manager_note_key = "coaching.manager_note_stable"
+
+    return {
+        "scoring_basis": {
+            "calls": 20,
+            "whatsapp": 15,
+            "appointments": 25,
+            "meetings": 20,
+            "closings": 20,
+        },
+        "issue_key": issue_key,
+        "recommendation_key": recommendation_key,
+        "next_action_key": next_action_key,
+        "manager_note_key": manager_note_key,
+        "metrics": {
+            "outreach": outreach,
+            "appointments": appointments,
+            "meetings": meetings,
+            "closings": closings,
+            "appointment_rate": round(appointment_rate * 100, 1),
+            "closing_rate": round(closing_rate * 100, 1),
+            "hidden_score_average": score_average,
+            "high_risk_reviews": high_risk_reviews,
+        },
+    }
+
+
+def coaching_plan_to_dataframe(plan: dict[str, object], locale: str) -> pd.DataFrame:
+    metrics = plan["metrics"]
+    return pd.DataFrame(
+        [
+            {"coaching_item": t(locale, "coaching.scoring_basis"), "coaching_detail": t(locale, "coaching.scoring_basis_detail")},
+            {"coaching_item": t(locale, "coaching.current_issue"), "coaching_detail": t(locale, plan["issue_key"])},
+            {"coaching_item": t(locale, "coaching.recommendation"), "coaching_detail": t(locale, plan["recommendation_key"])},
+            {"coaching_item": t(locale, "coaching.next_action"), "coaching_detail": t(locale, plan["next_action_key"])},
+            {"coaching_item": t(locale, "coaching.manager_note"), "coaching_detail": t(locale, plan["manager_note_key"])},
+            {
+                "coaching_item": t(locale, "coaching.metrics"),
+                "coaching_detail": t(
+                    locale,
+                    "coaching.metrics_detail",
+                    outreach=metrics["outreach"],
+                    appointments=metrics["appointments"],
+                    meetings=metrics["meetings"],
+                    closings=metrics["closings"],
+                    appointment_rate=metrics["appointment_rate"],
+                    closing_rate=metrics["closing_rate"],
+                    hidden_score=metrics["hidden_score_average"],
+                ),
+            },
+        ],
+        columns=["coaching_item", "coaching_detail"],
+    )
 
 
 def daily_logs_to_dataframe(logs) -> pd.DataFrame:
@@ -825,7 +1011,8 @@ def customer_page(user, locale: str) -> None:
 
     visible_agent_id = user.id if user.role == UserRole.AGENT else None
     customers = service.repo.list_customers(TENANT_ID, agent_id=visible_agent_id)
-    search_col, stage_col = st.columns([2, 1])
+    filter_agents = report_agents(repo, user)
+    search_col, stage_col, agent_col, today_col, priority_col = st.columns([2, 1, 1, 1, 1])
     search_text = search_col.text_input(
         t(locale, "customer.search"),
         placeholder=t(locale, "customer.search_placeholder"),
@@ -834,7 +1021,30 @@ def customer_page(user, locale: str) -> None:
     stage_options.update({translated_stage(locale, stage.value): stage.value for stage in CustomerStage})
     selected_stage_label = stage_col.selectbox(t(locale, "customer.stage_filter"), list(stage_options.keys()), key=f"customer_stage_filter_{user.id}")
     stage_filter = stage_options[selected_stage_label]
-    filtered_customers = filter_customers(customers, search_text, stage_filter)
+    agent_filter_options = {t(locale, "filter.all_agents"): None}
+    agent_filter_options.update({agent_display_name(repo, agent.id): agent.id for agent in filter_agents})
+    selected_agent_filter = agent_col.selectbox(t(locale, "filter.agent"), list(agent_filter_options.keys()), key=f"customer_agent_filter_{user.id}")
+    today_filter_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "filter.today_yes"): True,
+        t(locale, "filter.today_no"): False,
+    }
+    selected_today_filter = today_col.selectbox(t(locale, "filter.today_followup"), list(today_filter_options.keys()), key=f"customer_today_filter_{user.id}")
+    priority_filter_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "priority.high"): PRIORITY_HIGH,
+        t(locale, "priority.medium"): PRIORITY_MEDIUM,
+        t(locale, "priority.low"): PRIORITY_LOW,
+    }
+    selected_priority_filter = priority_col.selectbox(t(locale, "filter.priority"), list(priority_filter_options.keys()), key=f"customer_priority_filter_{user.id}")
+    filtered_customers = filter_customers(
+        customers,
+        search_text,
+        stage_filter,
+        agent_filter_options[selected_agent_filter],
+        today_filter_options[selected_today_filter],
+        priority_filter_options[selected_priority_filter],
+    )
     customers_df = customers_to_dataframe(filtered_customers, locale, repo)
     st.caption(t(locale, "customer.showing_count", filtered=len(filtered_customers), total=len(customers)))
     render_simple_table(customers_df.drop(columns=["id", "created_at"]), locale)
@@ -943,6 +1153,30 @@ def daily_log_page(user, locale: str) -> None:
         st.rerun()
 
     logs = repo.list_logs(TENANT_ID, agent_id=user.id if user.role == UserRole.AGENT else None)
+    filter_agents = report_agents(repo, user)
+    log_filter_col_1, log_filter_col_2, log_filter_col_3 = st.columns(3)
+    log_agent_options = {t(locale, "filter.all_agents"): None}
+    log_agent_options.update({agent_display_name(repo, agent.id): agent.id for agent in filter_agents})
+    selected_log_agent = log_filter_col_1.selectbox(t(locale, "filter.agent"), list(log_agent_options.keys()), key=f"daily_agent_filter_{user.id}")
+    date_range_options = {
+        t(locale, "filter.date_today"): DATE_RANGE_TODAY,
+        t(locale, "filter.date_7_days"): DATE_RANGE_7_DAYS,
+        t(locale, "filter.date_30_days"): DATE_RANGE_30_DAYS,
+        t(locale, "filter.all"): DATE_RANGE_ALL,
+    }
+    selected_log_date_range = log_filter_col_2.selectbox(t(locale, "filter.date_range"), list(date_range_options.keys()), key=f"daily_date_filter_{user.id}")
+    closing_options = {
+        t(locale, "filter.all"): CONVERSION_ALL,
+        t(locale, "filter.closed_yes"): CONVERSION_CLOSED,
+        t(locale, "filter.closed_no"): CONVERSION_NOT_CLOSED,
+    }
+    selected_closing_filter = log_filter_col_3.selectbox(t(locale, "filter.closing"), list(closing_options.keys()), key=f"daily_closing_filter_{user.id}")
+    logs = filter_daily_logs(
+        logs,
+        log_agent_options[selected_log_agent],
+        date_range_options[selected_log_date_range],
+        closing_options[selected_closing_filter],
+    )
     logs_df = daily_logs_to_dataframe(logs)
     render_simple_table(logs_df.drop(columns=["id", "created_at"]), locale)
 
@@ -1232,11 +1466,35 @@ def today_schedule_page(user, locale: str) -> None:
     repo = get_repo()
     st.subheader(t(locale, "schedule.title"))
     visible_agent_id = user.id if user.role == UserRole.AGENT else None
-    customers = [
-        customer
-        for customer in repo.list_customers(TENANT_ID, agent_id=visible_agent_id)
-        if customer.next_meeting_date == date.today()
-    ]
+    customers = repo.list_customers(TENANT_ID, agent_id=visible_agent_id)
+    filter_agents = report_agents(repo, user)
+    schedule_filter_col_1, schedule_filter_col_2, schedule_filter_col_3, schedule_filter_col_4 = st.columns(4)
+    schedule_agent_options = {t(locale, "filter.all_agents"): None}
+    schedule_agent_options.update({agent_display_name(repo, agent.id): agent.id for agent in filter_agents})
+    selected_schedule_agent = schedule_filter_col_1.selectbox(t(locale, "filter.agent"), list(schedule_agent_options.keys()), key=f"schedule_agent_filter_{user.id}")
+    schedule_stage_options = {t(locale, "customer.stage_all"): None}
+    schedule_stage_options.update({translated_stage(locale, stage.value): stage.value for stage in CustomerStage})
+    selected_schedule_stage = schedule_filter_col_2.selectbox(t(locale, "customer.stage_filter"), list(schedule_stage_options.keys()), key=f"schedule_stage_filter_{user.id}")
+    schedule_priority_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "priority.high"): PRIORITY_HIGH,
+        t(locale, "priority.medium"): PRIORITY_MEDIUM,
+        t(locale, "priority.low"): PRIORITY_LOW,
+    }
+    selected_schedule_priority = schedule_filter_col_3.selectbox(t(locale, "filter.priority"), list(schedule_priority_options.keys()), key=f"schedule_priority_filter_{user.id}")
+    schedule_today_options = {
+        t(locale, "filter.today_yes"): True,
+        t(locale, "filter.all"): None,
+        t(locale, "filter.today_no"): False,
+    }
+    selected_schedule_today = schedule_filter_col_4.selectbox(t(locale, "filter.today_followup"), list(schedule_today_options.keys()), key=f"schedule_today_filter_{user.id}")
+    customers = filter_customers(
+        customers,
+        stage=schedule_stage_options[selected_schedule_stage],
+        agent_id=schedule_agent_options[selected_schedule_agent],
+        today_followup=schedule_today_options[selected_schedule_today],
+        priority=schedule_priority_options[selected_schedule_priority],
+    )
     schedule_df = today_schedule_to_dataframe(customers, locale, repo)
     st.info(t(locale, "schedule.today_followup_note"))
     st.caption(t(locale, "schedule.showing_count", total=len(customers)))
@@ -1304,6 +1562,7 @@ def ai_training_page(user, locale: str) -> None:
     st.subheader(t(locale, "training.title"))
     render_scoring_basis(locale)
     render_demo_ai_insights(repo, user, locale)
+    scores = repo.list_closing_scores(TENANT_ID, agent_id=user.id if user.role == UserRole.AGENT else None)
     if user.role == UserRole.AGENT:
         reviews = repo.list_reviews(TENANT_ID, agent_id=user.id)
         logs = repo.list_logs(TENANT_ID, agent_id=user.id)
@@ -1311,6 +1570,31 @@ def ai_training_page(user, locale: str) -> None:
         visible_agent_ids = {agent.id for agent in report_agents(repo, user)}
         reviews = [review for review in repo.list_reviews(TENANT_ID) if review.agent_id in visible_agent_ids]
         logs = [log for log in repo.list_logs(TENANT_ID) if log.agent_id in visible_agent_ids]
+        scores = [score for score in scores if score.agent_id in visible_agent_ids]
+    training_filter_col_1, training_filter_col_2, training_filter_col_3 = st.columns(3)
+    training_agent_options = {t(locale, "filter.all_agents"): None}
+    training_agent_options.update({agent_display_name(repo, agent.id): agent.id for agent in report_agents(repo, user)})
+    selected_training_agent = training_filter_col_1.selectbox(t(locale, "filter.agent"), list(training_agent_options.keys()), key=f"training_agent_filter_{user.id}")
+    risk_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "risk.Low"): "Low",
+        t(locale, "risk.Medium"): "Medium",
+        t(locale, "risk.High"): "High",
+    }
+    selected_training_risk = training_filter_col_2.selectbox(t(locale, "filter.risk"), list(risk_options.keys()), key=f"training_risk_filter_{user.id}")
+    date_range_options = {
+        t(locale, "filter.date_today"): DATE_RANGE_TODAY,
+        t(locale, "filter.date_7_days"): DATE_RANGE_7_DAYS,
+        t(locale, "filter.date_30_days"): DATE_RANGE_30_DAYS,
+        t(locale, "filter.all"): DATE_RANGE_ALL,
+    }
+    selected_training_date_range = training_filter_col_3.selectbox(t(locale, "filter.date_range"), list(date_range_options.keys()), key=f"training_date_filter_{user.id}")
+    selected_agent_id = training_agent_options[selected_training_agent]
+    reviews = filter_reviews(reviews, selected_agent_id, risk_options[selected_training_risk], date_range_options[selected_training_date_range])
+    logs = filter_daily_logs(logs, selected_agent_id, date_range_options[selected_training_date_range])
+    scores = [score for score in scores if (not selected_agent_id or score.agent_id == selected_agent_id) and in_date_range(score.score_date, date_range_options[selected_training_date_range])]
+    st.subheader(t(locale, "coaching.title"))
+    render_simple_table(coaching_plan_to_dataframe(build_agent_coaching_plan(logs, reviews, scores), locale), locale)
     log_index = logs_by_agent_and_date(logs)
     render_simple_table(
         pd.DataFrame(
@@ -1367,8 +1651,44 @@ def manager_dashboard_page(user, locale: str) -> None:
                 if review.agent_id in agent_ids and review.risk_level == "High"
             ],
         }
+    dashboard_filter_col_1, dashboard_filter_col_2, dashboard_filter_col_3, dashboard_filter_col_4 = st.columns(4)
+    dashboard_agent_options = {t(locale, "filter.all_agents"): None}
+    dashboard_agent_options.update({agent_display_name(repo, agent.id): agent.id for agent in dashboard["agents"]})
+    selected_dashboard_agent = dashboard_filter_col_1.selectbox(t(locale, "filter.agent"), list(dashboard_agent_options.keys()), key=f"dashboard_agent_filter_{user.id}")
+    dashboard_risk_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "risk.Low"): "Low",
+        t(locale, "risk.Medium"): "Medium",
+        t(locale, "risk.High"): "High",
+    }
+    selected_dashboard_risk = dashboard_filter_col_2.selectbox(t(locale, "filter.risk"), list(dashboard_risk_options.keys()), key=f"dashboard_risk_filter_{user.id}")
+    dashboard_stage_options = {t(locale, "customer.stage_all"): None}
+    dashboard_stage_options.update({translated_stage(locale, stage.value): stage.value for stage in CustomerStage})
+    selected_dashboard_stage = dashboard_filter_col_3.selectbox(t(locale, "customer.stage_filter"), list(dashboard_stage_options.keys()), key=f"dashboard_stage_filter_{user.id}")
+    dashboard_priority_options = {
+        t(locale, "filter.all"): None,
+        t(locale, "priority.high"): PRIORITY_HIGH,
+        t(locale, "priority.medium"): PRIORITY_MEDIUM,
+        t(locale, "priority.low"): PRIORITY_LOW,
+    }
+    selected_dashboard_priority = dashboard_filter_col_4.selectbox(t(locale, "filter.priority"), list(dashboard_priority_options.keys()), key=f"dashboard_priority_filter_{user.id}")
+    selected_dashboard_agent_id = dashboard_agent_options[selected_dashboard_agent]
+    if selected_dashboard_agent_id:
+        dashboard["agents"] = [agent for agent in dashboard["agents"] if agent.id == selected_dashboard_agent_id]
+        dashboard["daily_logs"] = [log for log in dashboard["daily_logs"] if log.agent_id == selected_dashboard_agent_id]
+        dashboard["reviews"] = [review for review in dashboard["reviews"] if review.agent_id == selected_dashboard_agent_id]
+        dashboard["closing_scores"] = [score for score in dashboard["closing_scores"] if score.agent_id == selected_dashboard_agent_id]
+    if dashboard_risk_options[selected_dashboard_risk]:
+        dashboard["reviews"] = filter_reviews(dashboard["reviews"], risk_level=dashboard_risk_options[selected_dashboard_risk])
+    dashboard["high_risk_agent_ids"] = [review.agent_id for review in dashboard["reviews"] if review.risk_level == "High"]
     team_ids = {agent.team_id for agent in dashboard["agents"] if agent.team_id}
     customers = [customer for team_id in team_ids for customer in repo.list_customers(TENANT_ID, team_id=team_id)]
+    customers = filter_customers(
+        customers,
+        stage=dashboard_stage_options[selected_dashboard_stage],
+        agent_id=selected_dashboard_agent_id,
+        priority=dashboard_priority_options[selected_dashboard_priority],
+    )
     metrics = generate_demo_dashboard_metrics(
         dashboard["agents"],
         customers,
@@ -1414,6 +1734,12 @@ def manager_dashboard_page(user, locale: str) -> None:
     render_simple_table(top_agents_to_dataframe(repo, metrics["top_agents"]), locale, team_col)
     team_col.markdown(t(locale, "dashboard.risk_agents"))
     render_simple_table(risk_agents_to_dataframe(repo, metrics["risk_agent_ids"], locale), locale, team_col)
+    team_col.markdown(t(locale, "coaching.title"))
+    render_simple_table(
+        coaching_plan_to_dataframe(build_agent_coaching_plan(dashboard["daily_logs"], dashboard["reviews"], dashboard["closing_scores"]), locale),
+        locale,
+        team_col,
+    )
 
     score_col.markdown(t(locale, "dashboard.hidden_closing_score"))
     scores_df = pd.DataFrame(
